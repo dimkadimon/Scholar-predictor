@@ -174,8 +174,8 @@
     }
 
     const t0 = Model.fractionalYear();
-    // Milestone years: 1, 2, 5, 10 (filtered to the selected horizon)
-    const offsets = [1, 2, 5, 10].filter((o) => o <= state.horizon);
+    // Milestone years: 1, 2, 5, 10 (always up to the fixed +10y horizon)
+    const offsets = [1, 2, 5, 10];
     const single = state.mode === "single";
 
     let head = `<tr><th>When</th>`;
@@ -606,10 +606,6 @@
   }
 
   /* ---------------- boot ---------------- */
-  $("#horizon").addEventListener("change", (e) => {
-    state.horizon = Number(e.target.value);
-    renderAll();
-  });
   $("#rate-mode").addEventListener("change", (e) => {
     state.rateMode = e.target.value;
     renderAll();

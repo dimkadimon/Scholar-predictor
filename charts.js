@@ -21,12 +21,12 @@ const Charts = (() => {
     return ticks;
   }
 
-  function xTicks(x0, x1) {
+  function xTicks(x0, x1, maxLab = 9) {
     const span = Math.max(x1 - x0, 0.5);
     const cands = [1, 2, 5, 10, 20, 25, 50];
     let step = cands[cands.length - 1];
     for (const c of cands) {
-      if (span / c <= 9) { step = c; break; }
+      if (span / c <= maxLab) { step = c; break; }
     }
     const out = [];
     for (let y = Math.ceil(x0 / step) * step; y <= x1; y += step) out.push(y);
@@ -73,7 +73,7 @@ const Charts = (() => {
 
     const w = Math.max(container.clientWidth || 0, 300);
     const h = spec.height || 360;
-    const M = { top: 20, right: 20, bottom: 42, l: 64 };
+    const M = { top: 20, r: 20, b: 42, l: 64 };
     const iw = w - M.l - M.r;
     const ih = h - M.top - M.b;
     const metric = spec.metric || "citations";
@@ -91,7 +91,8 @@ const Charts = (() => {
 
     const ticksY = yTicks(vMax);
     const yTop = ticksY[ticksY.length - 1];
-    const ticksX = xTicks(x0, x1);
+    // ~44px per year label so mobile widths don't run labels together
+    const ticksX = xTicks(x0, x1, Math.max(3, Math.floor(iw / 44)));
 
     const X = (t) => M.l + ((t - x0) / (x1 - x0)) * iw;
     const Y = (v) => M.top + ih - (v / yTop) * ih;

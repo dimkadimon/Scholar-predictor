@@ -8,8 +8,8 @@ Predict a researcher's **future citation count and h-index** from their Google S
 ## Modes & horizons
 
 - **Mode:** *Compare A vs B* or *Single author* (no comparison) — toggle in the controls bar.
-- **Forecast horizon:** 1, 2, 5, or 10 years.
-- **Forecast table milestones:** +1, +2, +5, +10 years (filtered to the chosen horizon).
+- **Forecast horizon:** fixed at 10 years — no selector; the chart and insights always project out to +10y.
+- **Forecast table milestones:** +1, +2, +5, +10 years (always all shown).
 
 ## Using it
 
@@ -19,7 +19,7 @@ Predict a researcher's **future citation count and h-index** from their Google S
    - **Paper list** — one paper per line: `year, citations, title`;
    - or hit **Load demo** for a fictional researcher.
 3. Charts show citations & h-index over time (solid = linear back-cast of history, dashed = projection, shaded = future), with a forecast table and insights (crossover years, milestones).
-4. Knobs: **horizon**, **new-paper citation rate** (mean/median of past per-paper rates), **papers/year override** (blank = career average).
+4. Knobs: **new-paper citation rate** (mean/median of past per-paper rates), **papers/year override** (blank = career average). The forecast always extends 10 years.
 
 ## Run locally (full server: direct Scholar fetch + API)
 
