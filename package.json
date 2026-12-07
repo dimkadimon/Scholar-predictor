@@ -1,0 +1,12 @@
+{
+  "name": "scholar-predictor",
+  "version": "1.0.0",
+  "description": "Predict future citations & h-index from Google Scholar profiles (linear model).",
+  "license": "MIT",
+  "scripts": {
+    "test": "node test_model.js && node test_parser_client.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

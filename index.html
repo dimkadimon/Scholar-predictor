@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scholar Future — citation &amp; h-index projections</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="30" height="30"><path d="M4 26 L12 16 L18 20 L28 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="28" cy="6" r="3" fill="currentColor"/></svg>
+      </div>
+      <div>
+        <h1>Scholar Future</h1>
+        <p class="tag">Linear citation projection &amp; h-index forecasting from Google Scholar profiles</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-demo" class="btn ghost" title="Load two fictional researchers">Load demo pair</button>
+      <button id="btn-clear" class="btn ghost">Clear</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="controls card">
+    <div class="ctrl">
+      <label for="mode-toggle">Mode</label>
+      <div class="segmented" id="mode-toggle" role="radiogroup" aria-label="Comparison mode">
+        <button type="button" class="seg active" data-mode="compare" role="radio" aria-checked="true">Compare A vs B</button>
+        <button type="button" class="seg" data-mode="single" role="radio" aria-checked="false">Single author</button>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label for="horizon">Forecast horizon</label>
+      <select id="horizon">
+        <option value="1">1 year</option>
+        <option value="2">2 years</option>
+        <option value="5">5 years</option>
+        <option value="10" selected>10 years</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label for="rate-mode">New-paper citation rate</label>
+      <select id="rate-mode">
+        <option value="mean" selected>mean of past rates</option>
+        <option value="median">median of past rates</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label for="pub-override">Papers/year override <span class="muted">(blank = auto)</span></label>
+      <input id="pub-override" type="number" min="0" step="0.1" placeholder="auto">
+    </div>
+    <div class="ctrl grow-note">
+      <span class="muted">Solid = observed history (linear back-cast) · Dashed = projection · Shaded = future</span>
+    </div>
+  </section>
+
+  <section class="people">
+    <!-- PERSON A -->
+    <article class="person card" data-slot="A">
+      <header class="person-head">
+        <span class="badge badge-A">A</span>
+        <input class="q" data-field="query" placeholder="Scholar profile URL or user ID" spellcheck="false">
+        <button class="btn primary fetch" data-field="fetch">Fetch</button>
+      </header>
+      <div class="who">
+        <div class="who-name" data-field="name">Person A</div>
+        <div class="who-aff" data-field="aff"></div>
+        <div class="src-chip" data-field="src" hidden></div>
+      </div>
+      <div class="stats" data-field="stats" hidden>
+        <div class="stat"><b data-stat="citations">–</b><span>Citations</span></div>
+        <div class="stat"><b data-stat="h">–</b><span>h-index</span></div>
+        <div class="stat"><b data-stat="i10">–</b><span>i10</span></div>
+        <div class="stat"><b data-stat="papers">–</b><span>Papers</span></div>
+      </div>
+      <div class="params" data-field="params" hidden></div>
+      <div class="status" data-field="status"></div>
+      <details class="alt" data-field="alt">
+        <summary>Can't fetch? Paste instead</summary>
+        <label class="alt-label">Profile page HTML <span class="muted">(open your profile in a browser → Save Page → paste, or load the saved file)</span></label>
+        <textarea class="paste-html" data-field="pasteHtml" rows="3" placeholder="Paste the full HTML of the Scholar citations page…"></textarea>
+        <div class="alt-row">
+          <button class="btn parse-html" data-field="parseHtml">Parse HTML</button>
+          <label class="btn ghost filebtn">Load .html file<input type="file" accept=".html,.htm,text/html" data-field="fileHtml" hidden></label>
+        </div>
+        <label class="alt-label">Or a paper list <span class="muted">— one per line: <code>year, citations, title</code></span></label>
+        <textarea class="paste-list" data-field="pasteList" rows="4" placeholder="2019, 987, Efficient backcast&#10;2021, 1234, Forecasting h-index growth"></textarea>
+        <div class="alt-row">
+          <button class="btn parse-list" data-field="parseList">Use list</button>
+          <button class="btn ghost demo-one" data-field="demo">Load demo</button>
+        </div>
+      </details>
+      <button class="btn remove" data-field="remove" hidden>✕ Remove</button>
+    </article>
+
+    <!-- PERSON B -->
+    <article class="person card" data-slot="B">
+      <header class="person-head">
+        <span class="badge badge-B">B</span>
+        <input class="q" data-field="query" placeholder="Scholar profile URL or user ID" spellcheck="false">
+        <button class="btn primary fetch" data-field="fetch">Fetch</button>
+      </header>
+      <div class="who">
+        <div class="who-name" data-field="name">Person B</div>
+        <div class="who-aff" data-field="aff"></div>
+        <div class="src-chip" data-field="src" hidden></div>
+      </div>
+      <div class="stats" data-field="stats" hidden>
+        <div class="stat"><b data-stat="citations">–</b><span>Citations</span></div>
+        <div class="stat"><b data-stat="h">–</b><span>h-index</span></div>
+        <div class="stat"><b data-stat="i10">–</b><span>i10</span></div>
+        <div class="stat"><b data-stat="papers">–</b><span>Papers</span></div>
+      </div>
+      <div class="params" data-field="params" hidden></div>
+      <div class="status" data-field="status"></div>
+      <details class="alt" data-field="alt">
+        <summary>Can't fetch? Paste instead</summary>
+        <label class="alt-label">Profile page HTML</label>
+        <textarea class="paste-html" data-field="pasteHtml" rows="3" placeholder="Paste the full HTML of the Scholar citations page…"></textarea>
+        <div class="alt-row">
+          <button class="btn parse-html" data-field="parseHtml">Parse HTML</button>
+          <label class="btn ghost filebtn">Load .html file<input type="file" accept=".html,.htm,text/html" data-field="fileHtml" hidden></label>
+        </div>
+        <label class="alt-label">Or a paper list — <code>year, citations, title</code></label>
+        <textarea class="paste-list" data-field="pasteList" rows="4" placeholder="2019, 987, Efficient backcast&#10;2021, 1234, Forecasting h-index growth"></textarea>
+        <div class="alt-row">
+          <button class="btn parse-list" data-field="parseList">Use list</button>
+          <button class="btn ghost demo-one" data-field="demo">Load demo</button>
+        </div>
+      </details>
+      <button class="btn remove" data-field="remove" hidden>✕ Remove</button>
+    </article>
+  </section>
+
+  <section class="charts">
+    <div class="card chart-card">
+      <div class="chart-head">
+        <h2>Total citations over time</h2>
+        <div class="legend" id="legend-citations"></div>
+      </div>
+      <div class="chart" id="chart-citations"></div>
+    </div>
+    <div class="card chart-card">
+      <div class="chart-head">
+        <h2>h-index over time</h2>
+        <div class="legend" id="legend-h"></div>
+      </div>
+      <div class="chart" id="chart-h"></div>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div class="card">
+      <h2 class="sec">Forecast table</h2>
+      <div class="table-wrap"><table id="forecast"><thead></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2 class="sec">Insights</h2>
+      <ul id="insights" class="insights"><li class="muted">Load profiles to generate insights.</li></ul>
+    </div>
+  </section>
+
+  <section class="card methodology">
+    <details>
+      <summary><h2 class="sec inline">Method &amp; assumptions</h2></summary>
+      <div class="method-body">
+        <p>For each paper <em>i</em> published in year <em>y<sub>i</sub></em> with <em>c<sub>i</sub></em> citations today, the model fits a constant citation rate <em>r<sub>i</sub></em> = <em>c<sub>i</sub></em> / max(age<sub>i</sub>, 0.5) and continues it linearly:</p>
+        <ul>
+          <li><b>Future:</b> citations<sub>i</sub>(t) = c<sub>i</sub> + r<sub>i</sub>·(t − t<sub>0</sub>)</li>
+          <li><b>Past:</b> linear back-cast through (y<sub>i</sub>, 0) — so history on the chart is a model reconstruction, not observed annual counts.</li>
+          <li><b>New papers:</b> appear at the career's average publication rate <em>p</em> = N / (t<sub>0</sub> − first year); each accrues citations at the mean (or median) rate of past papers.</li>
+          <li><b>h-index:</b> at every time t, the largest h such that at least h papers have ≥ h projected citations.</li>
+          <li>By construction the model matches each person's <em>current</em> totals exactly at t<sub>0</sub>.</li>
+        </ul>
+        <p class="muted">Caveats: ignores citation aging/saturation, field norms, co-author effects, and profile-merge errors. Projections are illustrative, not destiny.</p>
+      </div>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>Data: Google Scholar profiles (fetched server-side; paste-HTML fallback when Scholar blocks the server). Not affiliated with Google.</p>
+</footer>
+
+<script src="model.js"></script>
+<script src="demo.js"></script>
+<script src="charts.js"></script>
+<script src="parser.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
