@@ -63,7 +63,6 @@
     const srcEl = field(slot, "src");
     const statsEl = field(slot, "stats");
     const paramsEl = field(slot, "params");
-    const removeBtn = field(slot, "remove");
 
     if (!p || !p.profile) {
       nameEl.textContent = slot === "A" ? "Person A" : "Person B";
@@ -71,7 +70,6 @@
       srcEl.hidden = true;
       statsEl.hidden = true;
       paramsEl.hidden = true;
-      removeBtn.hidden = true;
       return;
     }
 
@@ -104,7 +102,6 @@
     } else {
       paramsEl.hidden = true;
     }
-    removeBtn.hidden = false;
   }
 
   /* ---------------- rebuild models ---------------- */
@@ -349,16 +346,6 @@
     m.i10_index = { all: cites.filter((c) => c >= 10).length, since: null };
   }
 
-  function clearSlot(slot) {
-    state.people[slot] = null;
-    field(slot, "query").value = "";
-    field(slot, "pasteHtml").value = "";
-    field(slot, "pasteList").value = "";
-    setStatus(slot, "", "");
-    field(slot, "alt").open = false;
-    renderAll();
-  }
-
   /* ----- server-mode fetch ----- */
   async function fetchFromServer(slot, q) {
     const res = await fetch(`api/profile?user=${encodeURIComponent(q)}`);
@@ -570,7 +557,6 @@
     });
     field(slot, "parseList").addEventListener("click", () => parseListSlot(slot));
     field(slot, "demo").addEventListener("click", () => loadDemo(slot));
-    field(slot, "remove").addEventListener("click", () => clearSlot(slot));
   }
 
   function loadDemoPair(silent) {
@@ -590,20 +576,6 @@
       setStatus("B", "ok", "Fictional demo profile loaded.");
     }
     if (!silent) banner("info", state.mode === "single" ? DEMO_MSG.replace("pair", "profile").replace("two fictional researchers", "a fictional researcher") : DEMO_MSG);
-    renderAll();
-  }
-
-  function clearAll() {
-    state.people.A = null;
-    state.people.B = null;
-    for (const slot of ["A", "B"]) {
-      field(slot, "query").value = "";
-      field(slot, "pasteHtml").value = "";
-      field(slot, "pasteList").value = "";
-      setStatus(slot, "", "");
-      field(slot, "alt").open = false;
-    }
-    banner(null);
     renderAll();
   }
 
@@ -635,7 +607,6 @@
     b.addEventListener("click", () => setMode(b.dataset.mode))
   );
   $("#btn-demo").addEventListener("click", () => loadDemoPair(false));
-  $("#btn-clear").addEventListener("click", clearAll);
 
   let resizeTimer = null;
   window.addEventListener("resize", () => {

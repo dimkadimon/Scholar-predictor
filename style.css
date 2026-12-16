@@ -37,7 +37,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .logo { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #4f46e5, #818cf8); display: grid; place-items: center; color: #fff; flex: none; }
 .brand h1 { margin: 0; font-size: 1.22rem; letter-spacing: -.01em; color: #fff; }
 .tag { margin: 1px 0 0; font-size: .8rem; color: #94a3b8; }
-.top-actions { display: flex; gap: 8px; }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -55,8 +54,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .btn.ghost:hover { background: #1e293b; border-color: #475569; color: #fff; }
 .card .btn.ghost { border-color: var(--line); color: var(--muted); background: #fff; }
 .card .btn.ghost:hover { background: #f8fafc; color: var(--ink); }
-.btn.remove { position: absolute; top: 10px; right: 10px; padding: 3px 9px; font-size: .78rem; color: var(--err); border-color: #fecaca; background: #fff5f5; }
-.btn.remove:hover { background: #fee2e2; }
 
 /* ---------- layout ---------- */
 main { max-width: 1240px; margin: 0 auto; padding: 22px; display: flex; flex-direction: column; gap: 18px; }
