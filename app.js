@@ -328,10 +328,25 @@
   /* ---------------- data loading ---------------- */
   function setProfile(slot, profile) {
     profile.source = profile.source || "manual";
+    ensureMetrics(profile);
     state.people[slot] = { profile, model: null };
     const q = field(slot, "query");
     if (profile.user) q.value = `https://scholar.google.com/citations?user=${profile.user}`;
     renderAll();
+  }
+
+  /* Real Scholar pages sometimes lack the sidebar metrics table (or the input
+     was a saved copy without it) — derive the headline stats from the paper
+     list so the stats row never shows "–" for a profile that has papers. */
+  function ensureMetrics(p) {
+    const papers = Array.isArray(p.papers) ? p.papers : [];
+    if (!papers.length) return;
+    const m = p.metrics || (p.metrics = {});
+    if (m.citations && m.citations.all != null) return; // official table present
+    const cites = papers.map((x) => x.citations || 0);
+    m.citations = { all: cites.reduce((s, c) => s + c, 0), since: null };
+    m.h_index = { all: Model.computeH(cites), since: null };
+    m.i10_index = { all: cites.filter((c) => c >= 10).length, since: null };
   }
 
   function clearSlot(slot) {
@@ -507,7 +522,7 @@
         if (cites === null && /^\d[\d,]*$/.test(tk)) { cites = +tk.replace(/,/g, ""); continue; }
         titleToks.push(tk);
       }
-      if (year !== null && cites !== null) {
+      if (year !== null && cites !== null && year >= 1950) {
         papers.push({ year, citations: cites, title: titleToks.join(" ") });
       } else {
         bad.push(i + 1);

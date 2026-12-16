@@ -47,17 +47,19 @@
     // Metrics table: rows "Citations / h-index / i10-index / Views" × "All / Since YYYY"
     const metrics = {};
     for (const tr of doc.querySelectorAll("#gsc_rsb_st tr")) {
-      const first = tr.querySelector("th, td");
-      const tds = [...tr.querySelectorAll("td")];
-      if (!first || first.tagName !== "TH" || tds.length === 0) continue;
-      const label = textOf(first).toLowerCase();
+      const cells = [...tr.querySelectorAll("th, td")];
+      // Data rows: label cell + value cells. Real Scholar uses <td> for the
+      // label cell (older fixtures used <th>); header rows are all <th>.
+      if (cells.length < 2 || cells.every((c) => c.tagName === "TH")) continue;
+      const label = textOf(cells[0]).toLowerCase();
+      if (!label) continue;
       let key;
       if (label.includes("citation")) key = "citations";
       else if (label.startsWith("h") && label.includes("index")) key = "h_index";
       else if (label.includes("i10")) key = "i10_index";
       else if (label.includes("view")) key = "views";
       else key = label.replace(/\W+/g, "_").replace(/^_+|_+$/g, "");
-      const vals = tds.map((td) => toInt(textOf(td)));
+      const vals = cells.slice(1).map((c) => toInt(textOf(c)));
       if (key && vals.length) {
         metrics[key] = { all: vals[0], since: vals.length > 1 ? vals[1] : null };
       }
@@ -71,10 +73,14 @@
       const a = tcell.querySelector("a"); // title anchor comes first in the DOM
       let title = a ? textOf(a) : "";
       if (!title) title = textOf(tcell).slice(0, 300);
-      const auth = row.querySelector(".gsc_a_t1");
-      const venue = row.querySelector(".gsc_a_v");
+      // Real Scholar renders authors/venue as two .gs_gray divs
+      // (.gsc_a_t1/.gsc_a_v were fixture-only markup).
+      const grays = row.querySelectorAll(".gs_gray");
+      const auth = grays[0] || row.querySelector(".gsc_a_t1");
+      const venue = grays[1] || row.querySelector(".gsc_a_v");
       const yel = row.querySelector(".gsc_a_y");
       const year = yel ? toInt(textOf(yel)) : 0;
+      if (year > 0 && year < 1950) continue; // drop pre-1950 / invalid legacy dates
       let cites = 0;
       const cel = row.querySelector(".gsc_a_c");
       if (cel) {

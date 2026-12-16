@@ -222,11 +222,14 @@ def parse_profile(doc: str) -> dict:
     metrics: dict[str, dict] = {}
     st = root.find(id_="gsc_rsb_st")
     for tr in (st.find_all("tr") if st else []):
-        first = tr.find(("th", "td"))
-        tds = tr.find_all("td")
-        if first is None or not tds or first.tag != "th":
+        cells = tr.find_all(("th", "td"))
+        # Data rows: label cell + value cells. Real Scholar uses <td> for the
+        # label cell (older fixtures used <th>); header rows are all <th>.
+        if len(cells) < 2 or all(c.tag == "th" for c in cells):
             continue
-        label = first.text(" ", strip=True).lower()
+        label = cells[0].text(" ", strip=True).lower()
+        if not label:
+            continue
         if "citation" in label:
             key = "citations"
         elif label.startswith("h") and "index" in label:
@@ -237,7 +240,7 @@ def parse_profile(doc: str) -> dict:
             key = "views"
         else:
             key = re.sub(r"\W+", "_", label).strip("_")
-        vals = [_int(td.text(" ", strip=True)) for td in tds]
+        vals = [_int(c.text(" ", strip=True)) for c in cells[1:]]
         if key and vals:
             metrics[key] = {
                 "all": vals[0],
@@ -254,10 +257,15 @@ def parse_profile(doc: str) -> dict:
         title = a.text(" ", strip=True) if a else ""
         if not title:
             title = tcell.text(" ", strip=True)[:300]
-        auth = row.find(class_="gsc_a_t1")
-        venue = row.find(class_="gsc_a_v")
+        # Real Scholar renders authors/venue as two .gs_gray divs
+        # (.gsc_a_t1/.gsc_a_v were fixture-only markup).
+        grays = row.find_all(class_="gs_gray")
+        auth = grays[0] if grays else row.find(class_="gsc_a_t1")
+        venue = grays[1] if len(grays) > 1 else row.find(class_="gsc_a_v")
         yel = row.find(class_="gsc_a_y")
         year = _int(yel.text(" ", strip=True)) if yel else 0
+        if 0 < year < 1950:
+            continue  # drop pre-1950 / invalid legacy dates
         cel = row.find(class_="gsc_a_c")
         cites = 0
         if cel is not None:

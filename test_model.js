@@ -48,6 +48,11 @@ check("series spans to t0+horizon", Math.abs(m.series[m.series.length - 1].t - (
 check("empty input -> null", Model.buildModel([], {}) === null);
 check("garbage input -> null", Model.buildModel([{ year: "x" }, null], {}) === null);
 
+const mOld = Model.buildModel([{ year: 1949, citations: 5000 }, { year: 1899, citations: 999 }, ...papers], { t0, horizon: 20 });
+check("pre-1950 papers excluded", mOld.firstYear === 2015, `got ${mOld.firstYear}`);
+check("calibration ignores pre-1950 papers", Math.abs(mOld.citationsAt(t0) - sum) < 1e-6, `got ${mOld.citationsAt(t0)}`);
+check("only pre-1950 papers -> null", Model.buildModel([{ year: 1900, citations: 5 }], { t0 }) === null);
+
 const m2 = Model.buildModel([{ year: 2026, citations: 10 }], { t0: 2026.9 });
 check("age floor works (rate = 10/0.9)", Math.abs(m2.rateNew - 10 / 0.9) < 1e-9, `got ${m2.rateNew}`);
 check("recent paper calibrated", Math.abs(m2.citationsAt(2026.9) - 10) < 1e-6);

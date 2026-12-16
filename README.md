@@ -79,4 +79,5 @@ fixtures/       sample Scholar HTML for parser tests
 
 - Google Scholar has no public API; the local server scrapes public profile pages politely (100-paper pages, delays, 10-min cache). Scholar may block datacenter IPs — the paste/file fallback exists for that.
 - The linear model ignores citation aging/saturation, field norms, and co-authorship effects. Treat output as a straight-line baseline, not destiny.
+- Papers dated before 1950 are ignored — legacy or invalid dates would corrupt the career-start estimate.
 - MIT licensed — see [LICENSE](LICENSE). Not affiliated with Google.

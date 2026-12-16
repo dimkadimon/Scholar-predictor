@@ -23,7 +23,8 @@ assert m["i10_index"]["all"] == 77, m
 assert m["views"]["all"] == 50123, m
 
 papers = p["papers"]
-assert len(papers) == 6, len(papers)
+assert len(papers) == 6, len(papers)  # fixture has 7 rows; the 1899 paper must be dropped
+assert not any(0 < x["year"] < 1950 for x in papers), [x for x in papers if 0 < x["year"] < 1950]
 
 by_title = {x["title"]: x for x in papers}
 f = by_title["Forecasting h-index growth under linear citation regimes"]
@@ -39,6 +40,21 @@ assert o["year"] == 2010 and o["citations"] == 0, o
 
 h = by_title["h-index crossover dynamics"]
 assert h["year"] == 2012 and h["citations"] == 2345, h
+
+# Real archived Scholar profile (Wayback snapshot) — guards against fixture
+# drift: the fixture once used markup real pages don't have (th metric labels,
+# gsc_a_t1/gsc_a_v author cells), so tests passed while live fetches showed "–".
+real_html = Path(__file__).parent.joinpath("fixtures/real_profile_wayback.html").read_text(encoding="utf-8")
+rp = parse_profile(real_html)
+assert rp["name"] == "Matthew J. Robbins", rp["name"]
+rm = rp["metrics"]
+assert rm.get("citations", {}).get("all") == 1192, rm
+assert rm.get("h_index", {}).get("all") == 20, rm
+assert rm.get("i10_index", {}).get("all") == 32, rm
+assert len(rp["papers"]) == 20, len(rp["papers"])
+assert not any(0 < x["year"] < 1950 for x in rp["papers"]), [x for x in rp["papers"] if 0 < x["year"] < 1950]
+assert rp["papers"][0]["title"], rp["papers"][0]
+assert rp["papers"][0]["authors"], rp["papers"][0]  # gs_gray authors must parse
 
 # user-id extraction
 assert extract_user_id("JicwHgAAAAAJ") == "JicwHgAAAAAJ"

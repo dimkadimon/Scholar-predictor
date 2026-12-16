@@ -52,7 +52,8 @@ const Model = (() => {
         year: Number(p.year),
         citations: Math.max(0, Number(p.citations) || 0),
       }))
-      .filter((p) => Number.isFinite(p.year) && p.year >= 1700 && p.year <= t0 + 1)
+      // Drop missing/garbage years, anything before 1950, and >1 year in the future.
+      .filter((p) => Number.isFinite(p.year) && p.year >= 1950 && p.year <= t0 + 1)
       .sort((a, b) => a.year - b.year);
 
     if (!clean.length) return null;
