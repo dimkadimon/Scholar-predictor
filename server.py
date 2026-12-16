@@ -6,12 +6,14 @@ Endpoints
   GET  /api/profile?user=<id-or-profile-url>   fetch + parse a Google Scholar profile
   POST /api/parse      {"html": "..."}         parse pasted profile HTML (works when Scholar blocks the server IP)
   GET  /api/health                           liveness probe
-  GET  /*                                     static files from ./static
+  GET  /*                                     static files from the repo root
 
+Zero third-party dependencies: standard library only (html.parser + urllib).
 Run:  python3 server.py     (PORT env var, default 8765)
 """
 from __future__ import annotations
 
+import http.cookiejar
 import json
 import mimetypes
 import os
@@ -19,13 +21,13 @@ import random
 import re
 import threading
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
-
-import requests
-from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT  # site lives at repo root so GitHub Pages serves the same files
@@ -53,6 +55,118 @@ class FetchError(Exception):
         self.hint = hint
 
 
+# --------------------------------------------------------------------------
+# Minimal HTML tree (replaces BeautifulSoup — stdlib only)
+# --------------------------------------------------------------------------
+_VOID = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+}
+
+
+class El:
+    __slots__ = ("tag", "attrs", "children", "parent")
+
+    def __init__(self, tag: str, attrs=None, parent: "El | None" = None):
+        self.tag = tag
+        self.attrs = dict(attrs or [])
+        self.children: list = []   # El nodes and str text
+        self.parent = parent
+
+    @property
+    def classes(self) -> set:
+        return set((self.attrs.get("class") or "").split())
+
+    def descendants(self):
+        """All descendant elements in document order (excludes self)."""
+        stack = list(reversed(self.children))
+        while stack:
+            node = stack.pop()
+            if isinstance(node, El):
+                yield node
+                stack.extend(reversed(node.children))
+
+    def find_all(self, tag=None, class_=None):
+        """All descendants matching tag (str or collection) and/or exact class token."""
+        if tag is not None and not isinstance(tag, (list, tuple, set, frozenset)):
+            tag = (tag,)
+        out = []
+        for el in self.descendants():
+            if tag is not None and el.tag not in tag:
+                continue
+            if class_ is not None and class_ not in el.classes:
+                continue
+            out.append(el)
+        return out
+
+    def find(self, tag=None, class_=None, id_=None):
+        """First descendant matching the given filters."""
+        if tag is not None and not isinstance(tag, (list, tuple, set, frozenset)):
+            tag = (tag,)
+        for el in self.descendants():
+            if tag is not None and el.tag not in tag:
+                continue
+            if class_ is not None and class_ not in el.classes:
+                continue
+            if id_ is not None and el.attrs.get("id") != id_:
+                continue
+            return el
+        return None
+
+    def text(self, sep: str = " ", strip: bool = True) -> str:
+        parts: list[str] = []
+        stack = [self]
+        while stack:
+            node = stack.pop()
+            for c in reversed(node.children):
+                if isinstance(c, El):
+                    stack.append(c)
+                else:
+                    parts.append(c)
+        if strip:
+            parts = [p.strip() for p in parts if p.strip()]
+        else:
+            parts = [p for p in parts if p]
+        return sep.join(parts)
+
+
+class _TreeBuilder(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = El("[document]")
+        self.stack: list[El] = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = El(tag, attrs, self.stack[-1])
+        self.stack[-1].children.append(node)
+        if tag not in _VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        node = El(tag, attrs, self.stack[-1])
+        self.stack[-1].children.append(node)
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                break
+
+    def handle_data(self, data):
+        if data:
+            self.stack[-1].children.append(data)
+
+
+def _parse_tree(doc: str) -> El:
+    builder = _TreeBuilder()
+    builder.feed(doc)
+    builder.close()
+    return builder.root
+
+
+# --------------------------------------------------------------------------
+# Domain helpers
+# --------------------------------------------------------------------------
 def extract_user_id(raw: str) -> str | None:
     """Accept a bare Scholar user id or any URL containing ?user=..."""
     raw = (raw or "").strip()
@@ -73,32 +187,46 @@ def _int(text) -> int:
 
 def parse_profile(doc: str) -> dict:
     """Parse a Google Scholar citations page (works for overview and list_works pages)."""
-    soup = BeautifulSoup(doc, "html.parser")
+    root = _parse_tree(doc)
 
-    name_el = soup.select_one("#gsc_prf_in")
-    name = name_el.get_text(" ", strip=True) if name_el else None
+    name_el = root.find(id_="gsc_prf_in")
+    name = name_el.text(" ", strip=True) if name_el else None
 
-    aff_el = soup.select_one("#gsc_prf_ivh")
-    affiliation = aff_el.get_text(" ", strip=True) if aff_el else None
+    aff_el = root.find(id_="gsc_prf_ivh")
+    affiliation = aff_el.text(" ", strip=True) if aff_el else None
     if affiliation:
         affiliation = re.sub(r"^Verified email at\s*", "", affiliation, flags=re.I)
         affiliation = re.sub(r"\s*[-–—]\s*Homepage\s*$", "", affiliation, flags=re.I)
         affiliation = affiliation.strip(" -–—|") or None
 
+    # a.gsc_prf_ila  OR  a descendants of .gsc_prf_il  (union, document order)
     interests: list[str] = []
-    for a in soup.select("a.gsc_prf_ila, .gsc_prf_il a"):
-        t = a.get_text(strip=True)
+    seen: set[int] = set()
+    for a in root.find_all("a"):
+        match = "gsc_prf_ila" in a.classes
+        if not match:
+            p = a.parent
+            while p is not None:
+                if "gsc_prf_il" in p.classes:
+                    match = True
+                    break
+                p = p.parent
+        if not match or id(a) in seen:
+            continue
+        seen.add(id(a))
+        t = a.text("", strip=True)
         if t and t not in interests:
             interests.append(t)
 
     # Metrics table: rows "Citations / h-index / i10-index / Views" × "All / Since YYYY"
     metrics: dict[str, dict] = {}
-    for tr in soup.select("#gsc_rsb_st tr"):
-        first = tr.find(["th", "td"])
+    st = root.find(id_="gsc_rsb_st")
+    for tr in (st.find_all("tr") if st else []):
+        first = tr.find(("th", "td"))
         tds = tr.find_all("td")
-        if first is None or not tds or first.name != "th":
+        if first is None or not tds or first.tag != "th":
             continue
-        label = first.get_text(" ", strip=True).lower()
+        label = first.text(" ", strip=True).lower()
         if "citation" in label:
             key = "citations"
         elif label.startswith("h") and "index" in label:
@@ -109,7 +237,7 @@ def parse_profile(doc: str) -> dict:
             key = "views"
         else:
             key = re.sub(r"\W+", "_", label).strip("_")
-        vals = [_int(td.get_text(" ", strip=True)) for td in tds]
+        vals = [_int(td.text(" ", strip=True)) for td in tds]
         if key and vals:
             metrics[key] = {
                 "all": vals[0],
@@ -118,28 +246,28 @@ def parse_profile(doc: str) -> dict:
 
     # Works table
     papers: list[dict] = []
-    for row in soup.select(".gsc_a_tr"):
-        tcell = row.select_one(".gsc_a_t")
+    for row in root.find_all(class_="gsc_a_tr"):
+        tcell = row.find(class_="gsc_a_t")
         if tcell is None:
             continue
         a = tcell.find("a")  # title anchor comes first in the DOM
-        title = a.get_text(" ", strip=True) if a else ""
+        title = a.text(" ", strip=True) if a else ""
         if not title:
-            title = tcell.get_text(" ", strip=True)[:300]
-        auth = row.select_one(".gsc_a_t1")
-        venue = row.select_one(".gsc_a_v")
-        yel = row.select_one(".gsc_a_y")
-        year = _int(yel.get_text(" ", strip=True)) if yel else 0
-        cel = row.select_one(".gsc_a_c")
+            title = tcell.text(" ", strip=True)[:300]
+        auth = row.find(class_="gsc_a_t1")
+        venue = row.find(class_="gsc_a_v")
+        yel = row.find(class_="gsc_a_y")
+        year = _int(yel.text(" ", strip=True)) if yel else 0
+        cel = row.find(class_="gsc_a_c")
         cites = 0
         if cel is not None:
-            link = cel.select_one("a.gsc_a_ac") or cel.select_one("a")
+            link = cel.find(class_="gsc_a_ac") or cel.find("a")
             if link is not None:
-                cites = _int(link.get_text(" ", strip=True))
+                cites = _int(link.text(" ", strip=True))
         papers.append({
             "title": title,
-            "authors": auth.get_text(" ", strip=True) if auth else "",
-            "venue": venue.get_text(" ", strip=True) if venue else "",
+            "authors": auth.text(" ", strip=True) if auth else "",
+            "venue": venue.text(" ", strip=True) if venue else "",
             "year": year,
             "citations": cites,
         })
@@ -163,7 +291,8 @@ _BLOCK_MARKERS = (
 
 def fetch_profile(user_id: str) -> dict:
     """Fetch a Scholar profile, paginating through the works list."""
-    sess = requests.Session()
+    cookies = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
     papers: list[dict] = []
     meta: dict = {}
     partial = False
@@ -173,14 +302,16 @@ def fetch_profile(user_id: str) -> dict:
             f"https://scholar.google.com/citations?user={quote(user_id)}"
             f"&hl=en&cstart={page * PAGE_SIZE}&pagesize={PAGE_SIZE}"
         )
-        headers = {
+        req = urllib.request.Request(url, headers={
             "User-Agent": random.choice(USER_AGENTS),
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9",
-        }
+        })
         try:
-            r = sess.get(url, headers=headers, timeout=(8, 20), allow_redirects=True)
-        except requests.RequestException as e:
+            resp = opener.open(req, timeout=20)
+        except urllib.error.HTTPError as e:
+            resp = e
+        except Exception as e:  # noqa: BLE001 — any network-level failure
             if page == 0:
                 raise FetchError(
                     "network",
@@ -190,13 +321,37 @@ def fetch_profile(user_id: str) -> dict:
             partial = True
             break
 
-        final = r.url or ""
-        body = r.text or ""
+        try:
+            status = getattr(resp, "status", None) or resp.getcode() or 0
+            final = resp.geturl() or ""
+            charset = "utf-8"
+            if getattr(resp, "headers", None) is not None:
+                charset = resp.headers.get_content_charset() or "utf-8"
+            body = resp.read().decode(charset, errors="replace")
+        except Exception:  # noqa: BLE001 — connection died mid-read
+            if page == 0:
+                raise FetchError(
+                    "network",
+                    "Connection to scholar.google.com dropped while reading the response.",
+                    "Try again, or paste the profile HTML instead.",
+                )
+            partial = True
+            break
+
         lowered = body[:12000].lower()
+        # Google's front-end error page ("Error 404 (Not Found)!!1") is what
+        # blocked IPs get for profile URLs — not Scholar's own "Profile not found".
+        google_error_page = status == 404 and "error 404" in lowered and "not found" in lowered
+        profile_missing = (
+            "profile not found" in lowered
+            or "specified profile does not exist" in lowered
+            or "cannot find the requested profile" in lowered
+        )
         blocked = (
             "accounts.google.com" in final
             or "/sorry/" in final
-            or r.status_code in (401, 403, 429)
+            or status in (401, 403, 429)
+            or google_error_page
             or any(m in lowered for m in _BLOCK_MARKERS)
         )
         if blocked:
@@ -212,9 +367,15 @@ def fetch_profile(user_id: str) -> dict:
             partial = True
             break
 
-        if r.status_code != 200:
+        if status != 200:
+            if page == 0 and status == 404 and profile_missing:
+                raise FetchError(
+                    "not_found",
+                    f"No Google Scholar profile found for user “{user_id}”.",
+                    "The ID comes from the profile URL: scholar.google.com/citations?user=XXXXXXXXXXXX",
+                )
             if page == 0:
-                raise FetchError("http", f"Google Scholar returned HTTP {r.status_code}.", "Try again in a minute.")
+                raise FetchError("http", f"Google Scholar returned HTTP {status}.", "Try again in a minute.")
             partial = True
             break
 
@@ -237,13 +398,13 @@ def fetch_profile(user_id: str) -> dict:
         time.sleep(0.8 + random.random() * 0.7)
 
     # de-duplicate across page boundaries
-    seen: set[tuple] = set()
+    seen_keys: set[tuple] = set()
     uniq: list[dict] = []
     for p in papers:
         k = (p["title"].lower(), p["year"], p["citations"])
-        if k in seen:
+        if k in seen_keys:
             continue
-        seen.add(k)
+        seen_keys.add(k)
         uniq.append(p)
 
     result = {

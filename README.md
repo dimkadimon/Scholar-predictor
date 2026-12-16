@@ -28,7 +28,7 @@ python3 server.py            # http://localhost:8765
 # PORT=3000 python3 server.py
 ```
 
-Requires Python 3 with `requests` and `beautifulsoup4`.
+Requires Python 3 only — **no third-party packages** (standard library `html.parser` + `urllib`).
 
 ## GitHub Pages (static build)
 
@@ -71,7 +71,7 @@ charts.js       dependency-free SVG line charts
 parser.js       client-side Scholar HTML parser (static builds)
 app.js          UI orchestration (server & static modes)
 demo.js         deterministic fictional demo profiles
-server.py       optional HTTP server + Scholar fetch/parse (bs4)
+server.py       optional HTTP server + Scholar fetch/parse (stdlib only)
 fixtures/       sample Scholar HTML for parser tests
 ```
 
